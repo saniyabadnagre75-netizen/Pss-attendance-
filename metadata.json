@@ -1,0 +1,6 @@
+{
+  "name": "PSS Workforce",
+  "description": "GPS-verified contractor attendance and manpower management for Valsang 110/33 kV Pull-in Substation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

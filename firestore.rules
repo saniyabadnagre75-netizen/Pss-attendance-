@@ -1,0 +1,701 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+        ('email' in request.auth.token) &&
+        ('email_verified' in request.auth.token) &&
+        request.auth.token.email == 'saniyabadnagre75@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function userDocExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserRole() {
+      return userDocExists()
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : '';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || currentUserRole() == 'ADMIN';
+    }
+
+    function isSupervisor() {
+      return currentUserRole() == 'SUPERVISOR';
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptTimestamp(data, key) {
+      return !(key in data) || (data[key] is timestamp && data[key] <= request.time);
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.role in ['EMPLOYEE', 'SUPERVISOR', 'ADMIN'] &&
+        data.status in ['ACTIVE', 'INACTIVE'] &&
+        isOptString(data, 'employeeCode', 40) &&
+        isOptString(data, 'mobile', 20) &&
+        isOptString(data, 'contractorId', 128) &&
+        isOptString(data, 'contractorName', 120) &&
+        isOptString(data, 'supervisorUid', 128) &&
+        isOptString(data, 'designation', 80) &&
+        isOptString(data, 'department', 80) &&
+        isOptString(data, 'shiftId', 128) &&
+        isOptString(data, 'shiftName', 80) &&
+        isOptString(data, 'joiningDate', 20) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidContractor(data) {
+      return data.contractorCode is string && data.contractorCode.size() >= 1 && data.contractorCode.size() <= 40 &&
+        data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120 &&
+        data.contactPerson is string && data.contactPerson.size() >= 1 && data.contactPerson.size() <= 100 &&
+        data.mobile is string && data.mobile.size() >= 6 && data.mobile.size() <= 20 &&
+        data.workCategory in [
+          'Electrical Maintenance', 'Civil', 'Housekeeping', 'Security',
+          'Line Maintenance', 'Transformer Maintenance', 'General Maintenance', 'Other'
+        ] &&
+        data.employeeCount is int && data.employeeCount >= 0 && data.employeeCount <= 10000 &&
+        data.active is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidEmployee(data) {
+      return data.employeeCode is string && data.employeeCode.size() >= 1 && data.employeeCode.size() <= 40 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+        isOptString(data, 'email', 120) &&
+        data.mobile is string && data.mobile.size() >= 6 && data.mobile.size() <= 20 &&
+        data.contractorId is string && data.contractorId.size() >= 1 && data.contractorId.size() <= 128 &&
+        data.contractorName is string && data.contractorName.size() >= 1 && data.contractorName.size() <= 120 &&
+        data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 80 &&
+        data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+        data.workCategory is string && data.workCategory.size() >= 1 && data.workCategory.size() <= 60 &&
+        data.joiningDate is string && data.joiningDate.size() >= 4 && data.joiningDate.size() <= 20 &&
+        isOptString(data, 'shiftId', 128) &&
+        isOptString(data, 'shiftName', 80) &&
+        isOptString(data, 'supervisorUid', 128) &&
+        isOptString(data, 'supervisorName', 100) &&
+        isOptString(data, 'linkedUserId', 128) &&
+        data.status in ['ACTIVE', 'INACTIVE'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidShift(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 20 &&
+        data.startTime is string && data.startTime.size() == 5 &&
+        data.endTime is string && data.endTime.size() == 5 &&
+        data.graceMinutes is int && data.graceMinutes >= 0 && data.graceMinutes <= 180 &&
+        data.breakMinutes is int && data.breakMinutes >= 0 && data.breakMinutes <= 240 &&
+        data.weeklyOffDay is string && data.weeklyOffDay.size() >= 3 && data.weeklyOffDay.size() <= 20 &&
+        data.crossesMidnight is bool &&
+        data.active is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 120 &&
+        data.substationLabel is string && data.substationLabel.size() >= 1 && data.substationLabel.size() <= 120 &&
+        data.operatorName is string && data.operatorName.size() >= 1 && data.operatorName.size() <= 100 &&
+        data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+        data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+        data.geofenceRadiusMeters is number && data.geofenceRadiusMeters >= 10 && data.geofenceRadiusMeters <= 5000 &&
+        data.maxGpsAccuracyMeters is number && data.maxGpsAccuracyMeters >= 5 && data.maxGpsAccuracyMeters <= 500 &&
+        data.geofenceConfigured is bool &&
+        data.workingDaysPerWeek is int && data.workingDaysPerWeek >= 1 && data.workingDaysPerWeek <= 7 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAttendanceStatus(status) {
+      return status in [
+        'Present', 'Absent', 'Half Day', 'Weekly Off', 'Paid Leave',
+        'Unpaid Leave', 'Holiday', 'Late Entry', 'Early Exit', 'On Duty'
+      ];
+    }
+
+    function isValidAttendance(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        isOptString(data, 'employeeId', 128) &&
+        data.employeeCode is string && data.employeeCode.size() >= 1 && data.employeeCode.size() <= 40 &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 100 &&
+        isOptString(data, 'contractorId', 128) &&
+        isOptString(data, 'contractorName', 120) &&
+        isOptString(data, 'designation', 80) &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        isOptString(data, 'shiftId', 128) &&
+        isOptString(data, 'shiftName', 80) &&
+        isOptString(data, 'supervisorUid', 128) &&
+        isOptString(data, 'supervisorName', 100) &&
+        data.checkInTime is timestamp && data.checkInTime <= request.time &&
+        data.checkInLat is number && data.checkInLat >= -90 && data.checkInLat <= 90 &&
+        data.checkInLng is number && data.checkInLng >= -180 && data.checkInLng <= 180 &&
+        data.checkInAccuracyM is number && data.checkInAccuracyM >= 0 && data.checkInAccuracyM <= 5000 &&
+        data.checkInDistanceM is number && data.checkInDistanceM >= 0 && data.checkInDistanceM <= 25000000 &&
+        isOptTimestamp(data, 'checkOutTime') &&
+        isOptNumber(data, 'checkOutLat', -90, 90) &&
+        isOptNumber(data, 'checkOutLng', -180, 180) &&
+        isOptNumber(data, 'checkOutAccuracyM', 0, 5000) &&
+        isOptNumber(data, 'checkOutDistanceM', 0, 25000000) &&
+        data.workingMinutes is int && data.workingMinutes >= 0 && data.workingMinutes <= 1440 &&
+        data.locationVerification in ['VERIFIED', 'OUTSIDE_GEOFENCE', 'LOW_ACCURACY', 'ADMIN_OVERRIDE'] &&
+        isValidAttendanceStatus(data.status) &&
+        isOptString(data, 'remarks', 400) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAttempt(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 100 &&
+        isOptString(data, 'contractorName', 120) &&
+        isOptString(data, 'supervisorUid', 128) &&
+        data.attemptType in ['CHECK_IN', 'CHECK_OUT'] &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 200 &&
+        isOptNumber(data, 'latitude', -90, 90) &&
+        isOptNumber(data, 'longitude', -180, 180) &&
+        isOptNumber(data, 'accuracyM', 0, 50000) &&
+        isOptNumber(data, 'distanceM', 0, 25000000) &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLeaveRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.employeeCode is string && data.employeeCode.size() >= 1 && data.employeeCode.size() <= 40 &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 100 &&
+        isOptString(data, 'contractorName', 120) &&
+        isOptString(data, 'supervisorUid', 128) &&
+        data.leaveType in ['Paid Leave', 'Unpaid Leave', 'On Duty', 'Weekly Off'] &&
+        data.fromDate is string && data.fromDate.size() == 10 &&
+        data.toDate is string && data.toDate.size() == 10 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 400 &&
+        data.status in ['PENDING', 'RECOMMENDED', 'APPROVED', 'REJECTED'] &&
+        isOptString(data, 'supervisorRemarks', 300) &&
+        isOptString(data, 'adminRemarks', 300) &&
+        isOptString(data, 'reviewedBy', 128) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCorrection(data) {
+      return data.attendanceId is string && data.attendanceId.size() >= 1 && data.attendanceId.size() <= 160 &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 100 &&
+        isOptString(data, 'contractorName', 120) &&
+        isOptString(data, 'supervisorUid', 128) &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        isValidAttendanceStatus(data.requestedStatus) &&
+        isOptString(data, 'requestedCheckIn', 20) &&
+        isOptString(data, 'requestedCheckOut', 20) &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 400 &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        isOptString(data, 'reviewerRemarks', 300) &&
+        isOptString(data, 'reviewedBy', 128) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+        data.type in ['CHECK_IN', 'CHECK_OUT', 'GPS_FAIL', 'LATE_ENTRY', 'MISSING_CHECKOUT', 'LEAVE', 'CORRECTION', 'SYSTEM'] &&
+        data.readFlag is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100 &&
+        data.actorRole in ['EMPLOYEE', 'SUPERVISOR', 'ADMIN'] &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+        data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 40 &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 160 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 400 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- 1. USERS ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId ||
+        isAdmin() ||
+        (isSupervisor() && existing().supervisorUid == request.auth.uid)
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isSupervisor() && existing().supervisorUid == request.auth.uid)
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'email', 'displayName', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'email', 'displayName', 'employeeCode', 'mobile', 'role',
+          'contractorId', 'contractorName', 'supervisorUid', 'designation',
+          'department', 'shiftId', 'shiftName', 'status', 'joiningDate',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(incoming()) &&
+        (
+          (incoming().role == 'EMPLOYEE' && incoming().status == 'ACTIVE') ||
+          (isBootstrappedAdmin() && incoming().role == 'ADMIN')
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'mobile', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
+    }
+
+    // --- 2. CONTRACTORS ---
+    match /contractors/{contractorId} {
+      allow get: if isSignedIn() && isValidId(contractorId) && (isAdmin() || isSupervisor());
+      allow list: if isSignedIn() && (isAdmin() || isSupervisor());
+
+      allow create: if isSignedIn() &&
+        isValidId(contractorId) &&
+        incoming().keys().hasAll([
+          'contractorCode', 'companyName', 'contactPerson', 'mobile',
+          'workCategory', 'employeeCount', 'active', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'contractorCode', 'companyName', 'contactPerson', 'mobile',
+          'workCategory', 'employeeCount', 'active', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidContractor(incoming()) &&
+        isAdmin() &&
+        incoming().createdBy == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+        isValidId(contractorId) &&
+        isValidContractor(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'contractorCode', 'companyName', 'contactPerson', 'mobile',
+          'workCategory', 'employeeCount', 'active', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(contractorId) && isAdmin();
+    }
+
+    // --- 3. EMPLOYEES ---
+    match /employees/{employeeId} {
+      allow get: if isSignedIn() && isValidId(employeeId) && (
+        isAdmin() ||
+        (isSupervisor() && existing().supervisorUid == request.auth.uid) ||
+        existing().linkedUserId == request.auth.uid
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isSupervisor() && existing().supervisorUid == request.auth.uid) ||
+        existing().linkedUserId == request.auth.uid
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(employeeId) &&
+        incoming().keys().hasAll([
+          'employeeCode', 'fullName', 'mobile', 'contractorId', 'contractorName',
+          'designation', 'department', 'workCategory', 'joiningDate', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'employeeCode', 'fullName', 'email', 'mobile', 'contractorId', 'contractorName',
+          'designation', 'department', 'workCategory', 'joiningDate', 'shiftId', 'shiftName',
+          'supervisorUid', 'supervisorName', 'linkedUserId', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidEmployee(incoming()) &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(employeeId) &&
+        isValidEmployee(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'employeeCode', 'fullName', 'email', 'mobile', 'contractorId', 'contractorName',
+          'designation', 'department', 'workCategory', 'joiningDate', 'shiftId', 'shiftName',
+          'supervisorUid', 'supervisorName', 'linkedUserId', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(employeeId) && isAdmin();
+    }
+
+    // --- 4. SHIFTS ---
+    match /shifts/{shiftId} {
+      allow get: if isSignedIn() && isValidId(shiftId) && (existing().active == true || isAdmin());
+      allow list: if isSignedIn() && (existing().active == true || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(shiftId) &&
+        incoming().keys().hasAll([
+          'name', 'code', 'startTime', 'endTime', 'graceMinutes',
+          'breakMinutes', 'weeklyOffDay', 'crossesMidnight', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'name', 'code', 'startTime', 'endTime', 'graceMinutes',
+          'breakMinutes', 'weeklyOffDay', 'crossesMidnight', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidShift(incoming()) &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(shiftId) &&
+        isValidShift(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'code', 'startTime', 'endTime', 'graceMinutes',
+          'breakMinutes', 'weeklyOffDay', 'crossesMidnight', 'active', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(shiftId) && isAdmin();
+    }
+
+    // --- 5. SITE SETTINGS ---
+    match /site_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(settingId) &&
+        incoming().keys().hasAll([
+          'siteName', 'substationLabel', 'operatorName', 'latitude', 'longitude',
+          'geofenceRadiusMeters', 'maxGpsAccuracyMeters', 'geofenceConfigured',
+          'workingDaysPerWeek', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'siteName', 'substationLabel', 'operatorName', 'latitude', 'longitude',
+          'geofenceRadiusMeters', 'maxGpsAccuracyMeters', 'geofenceConfigured',
+          'workingDaysPerWeek', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidSiteSettings(incoming()) &&
+        isAdmin() &&
+        incoming().updatedBy == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+        isValidId(settingId) &&
+        isValidSiteSettings(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin() &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteName', 'substationLabel', 'operatorName', 'latitude', 'longitude',
+          'geofenceRadiusMeters', 'maxGpsAccuracyMeters', 'geofenceConfigured',
+          'workingDaysPerWeek', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // --- 6. ATTENDANCE ---
+    match /attendance/{attendanceId} {
+      allow get: if isSignedIn() && isValidId(attendanceId) && (
+        isAdmin() ||
+        existing().userId == request.auth.uid ||
+        (isSupervisor() && existing().supervisorUid == request.auth.uid)
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().userId == request.auth.uid ||
+        (isSupervisor() && existing().supervisorUid == request.auth.uid)
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(attendanceId) &&
+        incoming().keys().hasAll([
+          'userId', 'employeeCode', 'employeeName', 'dateKey', 'checkInTime',
+          'checkInLat', 'checkInLng', 'checkInAccuracyM', 'checkInDistanceM',
+          'workingMinutes', 'locationVerification', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'employeeId', 'employeeCode', 'employeeName', 'contractorId',
+          'contractorName', 'designation', 'dateKey', 'shiftId', 'shiftName',
+          'supervisorUid', 'supervisorName', 'checkInTime', 'checkInLat', 'checkInLng',
+          'checkInAccuracyM', 'checkInDistanceM', 'checkOutTime', 'checkOutLat',
+          'checkOutLng', 'checkOutAccuracyM', 'checkOutDistanceM', 'workingMinutes',
+          'locationVerification', 'status', 'remarks', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidAttendance(incoming()) &&
+        (
+          isAdmin() ||
+          (
+            incoming().userId == request.auth.uid &&
+            attendanceId == request.auth.uid + '_' + incoming().dateKey &&
+            incoming().locationVerification == 'VERIFIED' &&
+            !('checkOutTime' in incoming())
+          )
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(attendanceId) &&
+        isValidAttendance(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().dateKey == existing().dateKey &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            isSupervisor() &&
+            existing().supervisorUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['remarks', 'status', 'updatedAt'])
+          ) ||
+          (
+            existing().userId == request.auth.uid &&
+            !('checkOutTime' in existing()) &&
+            incoming().checkOutTime is timestamp &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'checkOutTime', 'checkOutLat', 'checkOutLng', 'checkOutAccuracyM',
+              'checkOutDistanceM', 'workingMinutes', 'status', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(attendanceId) && isAdmin();
+    }
+
+    // --- 7. FAILED ATTENDANCE ATTEMPTS ---
+    match /attendance_attempts/{attemptId} {
+      allow get: if isSignedIn() && isValidId(attemptId) && (
+        isAdmin() ||
+        existing().userId == request.auth.uid ||
+        (isSupervisor() && existing().supervisorUid == request.auth.uid)
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().userId == request.auth.uid ||
+        (isSupervisor() && existing().supervisorUid == request.auth.uid)
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(attemptId) &&
+        incoming().keys().hasAll(['userId', 'employeeName', 'attemptType', 'dateKey', 'reason', 'createdAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'employeeName', 'contractorName', 'supervisorUid',
+          'attemptType', 'dateKey', 'reason', 'latitude', 'longitude',
+          'accuracyM', 'distanceM', 'createdAt'
+        ]) &&
+        isValidAttempt(incoming()) &&
+        incoming().userId == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+
+    // --- 8. LEAVE REQUESTS ---
+    match /leave_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (
+        isAdmin() ||
+        existing().userId == request.auth.uid ||
+        (isSupervisor() && existing().supervisorUid == request.auth.uid)
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().userId == request.auth.uid ||
+        (isSupervisor() && existing().supervisorUid == request.auth.uid)
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(requestId) &&
+        incoming().keys().hasAll([
+          'userId', 'employeeCode', 'employeeName', 'leaveType',
+          'fromDate', 'toDate', 'reason', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'employeeCode', 'employeeName', 'contractorName', 'supervisorUid',
+          'leaveType', 'fromDate', 'toDate', 'reason', 'status',
+          'supervisorRemarks', 'adminRemarks', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidLeaveRequest(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'PENDING';
+
+      allow update: if isSignedIn() &&
+        isValidId(requestId) &&
+        isValidLeaveRequest(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            isSupervisor() &&
+            existing().supervisorUid == request.auth.uid &&
+            existing().status == 'PENDING' &&
+            incoming().status in ['RECOMMENDED', 'REJECTED'] &&
+            incoming().reviewedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'supervisorRemarks', 'reviewedBy', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
+    }
+
+    // --- 9. ATTENDANCE CORRECTIONS ---
+    match /attendance_corrections/{correctionId} {
+      allow get: if isSignedIn() && isValidId(correctionId) && (
+        isAdmin() ||
+        existing().userId == request.auth.uid ||
+        (isSupervisor() && existing().supervisorUid == request.auth.uid)
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().userId == request.auth.uid ||
+        (isSupervisor() && existing().supervisorUid == request.auth.uid)
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(correctionId) &&
+        incoming().keys().hasAll([
+          'attendanceId', 'userId', 'employeeName', 'dateKey',
+          'requestedStatus', 'reason', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'attendanceId', 'userId', 'employeeName', 'contractorName', 'supervisorUid',
+          'dateKey', 'requestedStatus', 'requestedCheckIn', 'requestedCheckOut',
+          'reason', 'status', 'reviewerRemarks', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidCorrection(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'PENDING';
+
+      allow update: if isSignedIn() &&
+        isValidId(correctionId) &&
+        isValidCorrection(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            isSupervisor() &&
+            existing().supervisorUid == request.auth.uid &&
+            existing().status == 'PENDING' &&
+            incoming().status in ['APPROVED', 'REJECTED'] &&
+            incoming().reviewedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'reviewerRemarks', 'reviewedBy', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(correctionId) && isAdmin();
+    }
+
+    // --- 10. NOTIFICATIONS ---
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(notificationId) &&
+        incoming().keys().hasAll(['userId', 'title', 'message', 'type', 'readFlag', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'title', 'message', 'type', 'readFlag', 'createdAt']) &&
+        isValidNotification(incoming()) &&
+        (
+          incoming().userId == request.auth.uid ||
+          isAdmin() ||
+          isSupervisor()
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (existing().userId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['readFlag']);
+
+      allow delete: if isSignedIn() && isValidId(notificationId) && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // --- 11. AUDIT LOGS (Append-Only) ---
+    match /audit_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && isAdmin();
+      allow list: if isSignedIn() && isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(logId) &&
+        incoming().keys().hasAll([
+          'actorUid', 'actorName', 'actorRole', 'action',
+          'targetType', 'targetId', 'reason', 'createdAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'actorUid', 'actorName', 'actorRole', 'action',
+          'targetType', 'targetId', 'reason', 'createdAt'
+        ]) &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+  }
+}

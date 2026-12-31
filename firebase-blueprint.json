@@ -1,0 +1,290 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "mobile": { "type": "string" },
+        "role": { "type": "string", "enum": ["EMPLOYEE", "SUPERVISOR", "ADMIN"] },
+        "contractorId": { "type": "string" },
+        "contractorName": { "type": "string" },
+        "supervisorUid": { "type": "string" },
+        "designation": { "type": "string" },
+        "department": { "type": "string" },
+        "shiftId": { "type": "string" },
+        "shiftName": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "joiningDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be set with FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be set with FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "email", "displayName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "Contractor": {
+      "title": "Contractor",
+      "description": "Contractor company master record.",
+      "type": "object",
+      "properties": {
+        "contractorCode": { "type": "string" },
+        "companyName": { "type": "string" },
+        "contactPerson": { "type": "string" },
+        "mobile": { "type": "string" },
+        "workCategory": { "type": "string" },
+        "employeeCount": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["contractorCode", "companyName", "contactPerson", "mobile", "workCategory", "employeeCount", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Master employee roster entry assigned to a contractor and supervisor.",
+      "type": "object",
+      "properties": {
+        "employeeCode": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "mobile": { "type": "string" },
+        "contractorId": { "type": "string" },
+        "contractorName": { "type": "string" },
+        "designation": { "type": "string" },
+        "department": { "type": "string" },
+        "workCategory": { "type": "string" },
+        "joiningDate": { "type": "string" },
+        "shiftId": { "type": "string" },
+        "shiftName": { "type": "string" },
+        "supervisorUid": { "type": "string" },
+        "supervisorName": { "type": "string" },
+        "linkedUserId": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeCode", "fullName", "mobile", "contractorId", "contractorName", "designation", "department", "workCategory", "joiningDate", "status", "createdAt", "updatedAt"]
+    },
+    "Shift": {
+      "title": "Shift",
+      "description": "Configurable shift schedule for late entry, early exit, and night-shift calculation.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "graceMinutes": { "type": "integer" },
+        "breakMinutes": { "type": "integer" },
+        "weeklyOffDay": { "type": "string" },
+        "crossesMidnight": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "code", "startTime", "endTime", "graceMinutes", "breakMinutes", "weeklyOffDay", "crossesMidnight", "active", "createdAt", "updatedAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Valsang PSS geofence coordinates, radius, and site calendar configuration.",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string" },
+        "substationLabel": { "type": "string" },
+        "operatorName": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "geofenceRadiusMeters": { "type": "number" },
+        "maxGpsAccuracyMeters": { "type": "number" },
+        "geofenceConfigured": { "type": "boolean" },
+        "workingDaysPerWeek": { "type": "integer" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siteName", "substationLabel", "operatorName", "latitude", "longitude", "geofenceRadiusMeters", "maxGpsAccuracyMeters", "geofenceConfigured", "workingDaysPerWeek", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily GPS-verified check-in/check-out attendance record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "contractorId": { "type": "string" },
+        "contractorName": { "type": "string" },
+        "designation": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "shiftId": { "type": "string" },
+        "shiftName": { "type": "string" },
+        "supervisorUid": { "type": "string" },
+        "supervisorName": { "type": "string" },
+        "checkInTime": { "type": "string", "format": "date-time" },
+        "checkInLat": { "type": "number" },
+        "checkInLng": { "type": "number" },
+        "checkInAccuracyM": { "type": "number" },
+        "checkInDistanceM": { "type": "number" },
+        "checkOutTime": { "type": "string", "format": "date-time" },
+        "checkOutLat": { "type": "number" },
+        "checkOutLng": { "type": "number" },
+        "checkOutAccuracyM": { "type": "number" },
+        "checkOutDistanceM": { "type": "number" },
+        "workingMinutes": { "type": "integer" },
+        "locationVerification": { "type": "string", "enum": ["VERIFIED", "OUTSIDE_GEOFENCE", "LOW_ACCURACY", "ADMIN_OVERRIDE"] },
+        "status": { "type": "string" },
+        "remarks": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "employeeCode", "employeeName", "dateKey", "checkInTime", "checkInLat", "checkInLng", "checkInAccuracyM", "checkInDistanceM", "workingMinutes", "locationVerification", "status", "createdAt", "updatedAt"]
+    },
+    "AttendanceAttempt": {
+      "title": "AttendanceAttempt",
+      "description": "Immutable log of failed GPS verification or attendance attempts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "contractorName": { "type": "string" },
+        "supervisorUid": { "type": "string" },
+        "attemptType": { "type": "string", "enum": ["CHECK_IN", "CHECK_OUT"] },
+        "dateKey": { "type": "string" },
+        "reason": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracyM": { "type": "number" },
+        "distanceM": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "employeeName", "attemptType", "dateKey", "reason", "createdAt"]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Employee leave request workflow with supervisor recommendation and JE approval.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "contractorName": { "type": "string" },
+        "supervisorUid": { "type": "string" },
+        "leaveType": { "type": "string" },
+        "fromDate": { "type": "string" },
+        "toDate": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "RECOMMENDED", "APPROVED", "REJECTED"] },
+        "supervisorRemarks": { "type": "string" },
+        "adminRemarks": { "type": "string" },
+        "reviewedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "employeeCode", "employeeName", "leaveType", "fromDate", "toDate", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "AttendanceCorrection": {
+      "title": "AttendanceCorrection",
+      "description": "Attendance correction request requiring supervisor/admin review and mandatory reason.",
+      "type": "object",
+      "properties": {
+        "attendanceId": { "type": "string" },
+        "userId": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "contractorName": { "type": "string" },
+        "supervisorUid": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "requestedStatus": { "type": "string" },
+        "requestedCheckIn": { "type": "string" },
+        "requestedCheckOut": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "reviewerRemarks": { "type": "string" },
+        "reviewedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attendanceId", "userId", "employeeName", "dateKey", "requestedStatus", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Per-user operational notification record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string" },
+        "readFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "type", "readFlag", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only system activity and attendance correction audit trail.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "targetType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "action", "targetType", "targetId", "reason", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles and role assignments"
+    },
+    "/contractors/{contractorId}": {
+      "schema": { "$ref": "#/entities/Contractor" },
+      "description": "Contractor companies operating at Valsang PSS"
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Master employee roster"
+    },
+    "/shifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/Shift" },
+      "description": "Shift definitions including night shift rules"
+    },
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Valsang PSS site geofence and calendar settings"
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily GPS-verified attendance records"
+    },
+    "/attendance_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/AttendanceAttempt" },
+      "description": "Failed attendance verification attempts"
+    },
+    "/leave_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/LeaveRequest" },
+      "description": "Leave requests and approval workflow"
+    },
+    "/attendance_corrections/{correctionId}": {
+      "schema": { "$ref": "#/entities/AttendanceCorrection" },
+      "description": "Attendance correction requests"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "User notifications and alerts"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit logs for corrections and admin actions"
+    }
+  }
+}
